@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
+    <title>서명 하기</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.0.0/dist/signature_pad.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        body {
+            touch-action: none;
+            overscroll-behavior: none;
+            background: #f0f2f5;
+            font-family: 'Noto Sans KR', sans-serif;
+        }
+
+        #signature-pad {
+            background: white;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            border-radius: 0.75rem;
+        }
+    </style>
+</head>
+
+<body class="h-screen w-screen flex flex-col p-4 overflow-hidden">
+
+    <!-- Step 1: Selection -->
+    <div id="step-select" class="hidden flex-1 flex flex-col items-center justify-center space-y-6">
+        <div class="text-2xl font-bold text-gray-800 text-center">어느 기관의 서명자이신가요?</div>
+        <div id="signer-buttons" class="flex flex-col gap-3 w-full max-w-sm"></div>
+    </div>
+
+    <!-- Step 2: Signing -->
+    <div id="step-sign" class="hidden flex-1 flex flex-col h-full">
+        <div class="flex justify-between items-center mb-4">
+            <button id="back-btn" onclick="showSelect()" class="text-gray-500 px-2 py-1"><i
+                    class="fas fa-chevron-left"></i> 뒤로</button>
+            <h2 id="signer-label" class="font-bold text-lg text-gray-800 text-center flex-1 pr-8">서명해 주세요</h2>
+        </div>
+        <div
+            class="flex-1 relative flex items-center justify-center bg-gray-100 rounded-xl border-2 border-dashed border-gray-300 p-1">
+            <canvas id="signature-pad" class="w-full h-full block rounded-lg bg-white touch-none"></canvas>
+            <div id="placeholder"
+                class="absolute text-gray-300 pointer-events-none select-none text-2xl font-bold opacity-50">여기에 서명
+            </div>
+        </div>
+        <div class="flex gap-3 mt-4 h-14">
+            <button onclick="clearPad()" class="flex-1 bg-gray-200 text-gray-700 font-medium rounded-xl">지우기</button>
+            <button onclick="finishSign()"
+                class="flex-[2] bg-blue-600 text-white font-bold rounded-xl shadow-lg flex items-center justify-center gap-2">완료</button>
+        </div>
+    </div>
+
+    <!-- Step 3: Success -->
+    <div id="step-success" class="hidden flex-1 flex flex-col items-center justify-center text-center space-y-6">
+        <div
+            class="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center text-green-500 mb-4 animate-bounce">
+            <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+            </svg>
+        </div>
+        <h2 class="text-2xl font-bold text-gray-800">전송 완료!</h2>
+        <p class="text-gray-500">창이 자동으로 닫힙니다.</p>
+    </div>
+
+    <script>
+        const socket = io();
+        let signaturePad, canvas;
+        let isDrawing = false;
+        let signerId = new URLSearchParams(window.location.search).get('id');
+        let currentConfig = [];
+
+        window.onload = function () {
+            initCanvas();
+            // Wait for config from server to render buttons
+            socket.on('init_state', (state) => {
+                currentConfig = state.config;
+                if (!signerId) showSelect();
+                else startSign(signerId);
+            });
+            // If already connected, maybe missed event? Request refresh or just wait.
+            // But init_state is sent on connection.
+        };
+
+        function initCanvas() {
+            canvas = document.getElementById('signature-pad');
+            signaturePad = new SignaturePad(canvas, { minWidth: 1.5, maxWidth: 3.5, velocityFilterWeight: 0.7 });
+            window.addEventListener("resize", resizeCanvas);
+
+            canvas.addEventListener('pointerdown', (e) => {
+                if (!signerId) return;
+                isDrawing = true; document.getElementById('placeholder').classList.add('hidden');
+                socket.emit('draw_begin', { id: signerId, point: getPt(e) });
+            });
+            canvas.addEventListener('pointermove', (e) => {
+                if (!isDrawing) return;
+                socket.emit('draw_move', { id: signerId, point: getPt(e) });
+            });
+            document.addEventListener('pointerup', () => {
+                if (isDrawing) { isDrawing = false; socket.emit('draw_end', { id: signerId }); }
+            });
+        }
+
+        function resizeCanvas() {
+            const ratio = Math.max(window.devicePixelRatio || 1, 1);
+            canvas.width = canvas.offsetWidth * ratio;
+            canvas.height = canvas.offsetHeight * ratio;
+            canvas.getContext("2d").scale(ratio, ratio);
+            signaturePad.clear();
+        }
+
+        function getPt(e) {
+            const r = canvas.getBoundingClientRect();
+            return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+        }
+
+        function showSelect() {
+            document.getElementById('step-sign').classList.remove('flex');
+            document.getElementById('step-sign').classList.add('hidden');
+            const list = document.getElementById('signer-buttons');
+            list.innerHTML = '';
+            currentConfig.forEach(c => {
+                const b = document.createElement('button');
+                b.className = "w-full py-4 px-6 bg-white border border-gray-200 rounded-xl shadow-sm hover:shadow-md transition text-left flex justify-between items-center";
+                b.innerHTML = `<span class="font-bold text-gray-700">${c.label}</span><i class="fas fa-chevron-right text-gray-300"></i>`;
+                b.onclick = () => startSign(c.id, c.label);
+                list.appendChild(b);
+            });
+            document.getElementById('step-select').classList.remove('hidden');
+            document.getElementById('step-select').classList.add('flex');
+        }
+
+        function startSign(id, label) {
+            signerId = id;
+            if (label) document.getElementById('signer-label').innerText = label;
+            document.getElementById('step-select').classList.add('hidden');
+            document.getElementById('step-select').classList.remove('flex');
+            document.getElementById('step-sign').classList.remove('hidden');
+            document.getElementById('step-sign').classList.add('flex');
+            resizeCanvas();
+            document.getElementById('back-btn').style.display = (new URLSearchParams(window.location.search).get('id')) ? 'none' : 'block';
+        }
+
+        function clearPad() { signaturePad.clear(); socket.emit('clear_signature', { id: signerId }); }
+        function finishSign() {
+            if (signaturePad.isEmpty()) return alert('서명해주세요.');
+            document.getElementById('step-sign').classList.add('hidden');
+            document.getElementById('step-success').classList.remove('hidden');
+            document.getElementById('step-success').classList.add('flex');
+            confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
+            setTimeout(() => { if (window.opener) window.close(); else location.reload(); }, 1500);
+        }
+    </script>
+</body>
+
+</html>

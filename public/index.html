@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>업무협약식 (MOU)</title>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;700&family=Noto+Sans+KR:wght@300;400;500;700&display=swap"
+        rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+    <!-- Socket.IO Client -->
+    <script src="/socket.io/socket.io.js"></script>
+
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .paper-doc {
+            font-family: 'Noto Serif KR', serif;
+            background: white;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+            min-height: 1123px;
+            /* A4 Ratio */
+            width: 100%;
+            max-width: 794px;
+            margin: 40px auto;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Gold Frames */
+        .gold-frame {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            bottom: 20px;
+            border: 3px double #B8860B;
+            /* Dark Golden Rod */
+            outline: 1px solid #C5A059;
+            outline-offset: 4px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .gold-corner {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            border: 3px solid #C5A059;
+            z-index: 0;
+        }
+
+        .tl {
+            top: 15px;
+            left: 15px;
+            border-right: none;
+            border-bottom: none;
+        }
+
+        .tr {
+            top: 15px;
+            right: 15px;
+            border-left: none;
+            border-bottom: none;
+        }
+
+        .bl {
+            bottom: 15px;
+            left: 15px;
+            border-right: none;
+            border-top: none;
+        }
+
+        .br {
+            bottom: 15px;
+            right: 15px;
+            border-left: none;
+            border-top: none;
+        }
+
+        .content-layer {
+            position: relative;
+            z-index: 1;
+            padding: 60px;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .controls-panel {
+            backdrop-filter: blur(10px);
+            background: rgba(255, 255, 255, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            transition: all 0.3s ease;
+        }
+
+        .controls-panel:hover {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .sig-box-container {
+            width: 100%;
+            height: 128px;
+            border-bottom: 1px solid #aaa;
+            cursor: pointer;
+            transition: all 0.2s;
+            position: relative;
+        }
+
+        .sig-box-container:hover {
+            background: rgba(184, 134, 11, 0.05);
+            border-color: #B8860B;
+        }
+
+        .capture-mode {
+            padding: 50px !important;
+            margin: 0 auto !important;
+            box-shadow: none !important;
+        }
+    </style>
+</head>
+
+<body class="flex flex-col items-center justify-center py-10 px-4">
+
+    <!-- Paper -->
+    <div class="paper-doc p-16 rounded-sm relative" id="document-area">
+        <input type="file" id="logo-input" class="hidden" accept="image/*" onchange="handleLogoSelect(this)">
+
+        <div class="text-center mb-16 mt-4">
+            <div class="inline-block relative">
+                <h1 class="text-5xl font-bold tracking-[0.2em] text-gray-900 mb-2 font-serif"
+                    style="text-shadow: 1px 1px 0 #ddd;">업무협약서</h1>
+            </div>
+            <p id="sub-title"
+                class="text-sm text-[#B8860B] mt-3 tracking-[0.3em] uppercase font-serif outline-none font-bold"
+                contenteditable="true">Memorandum of Understanding</p>
+        </div>
+
+        <!-- Editor Toolbar -->
+        <div class="flex flex-wrap gap-2 mb-4 p-2 bg-gray-50 border rounded-lg justify-center relative z-20 transition-opacity opacity-50 hover:opacity-100"
+            data-html2canvas-ignore="true">
+            <select onchange="formatDoc('fontName', this.value)"
+                class="border p-1 rounded text-sm bg-white cursor-pointer">
+                <option value="Noto Sans KR">고딕(Sans)</option>
+                <option value="Noto Serif KR">명조(Serif)</option>
+                <option value="Arial">Arial</option>
+                <option value="Gulim">굴림</option>
+                <option value="Batang">바탕</option>
+            </select>
+            <select onchange="formatDoc('fontSize', this.value)"
+                class="border p-1 rounded text-sm bg-white cursor-pointer">
+                <option value="3">크기: 기본</option>
+                <option value="1">아주 작게</option>
+                <option value="2">작게</option>
+                <option value="4">크게</option>
+                <option value="5">더 크게</option>
+                <option value="6">제목급</option>
+                <option value="7">최대</option>
+            </select>
+            <div class="border-l border-gray-300 mx-1"></div>
+            <button onclick="formatDoc('bold')" class="w-8 h-8 rounded hover:bg-gray-200 font-bold"
+                title="굵게">B</button>
+            <button onclick="formatDoc('italic')" class="w-8 h-8 rounded hover:bg-gray-200 italic font-serif"
+                title="기울임">I</button>
+            <button onclick="formatDoc('underline')" class="w-8 h-8 rounded hover:bg-gray-200 underline"
+                title="밑줄">U</button>
+            <div class="border-l border-gray-300 mx-1"></div>
+            <button onclick="formatDoc('justifyLeft')" class="w-8 h-8 rounded hover:bg-gray-200" title="왼쪽 정렬"><i
+                    class="fas fa-align-left"></i></button>
+            <button onclick="formatDoc('justifyCenter')" class="w-8 h-8 rounded hover:bg-gray-200" title="가운데 정렬"><i
+                    class="fas fa-align-center"></i></button>
+            <button onclick="formatDoc('justifyRight')" class="w-8 h-8 rounded hover:bg-gray-200" title="오른쪽 정렬"><i
+                    class="fas fa-align-right"></i></button>
+            <div class="border-l border-gray-300 mx-1"></div>
+            <select onchange="setLineHeight(this.value)" class="border p-1 rounded text-sm bg-white cursor-pointer"
+                title="줄간격">
+                <option value="1.8">줄간격: 기본(1.8)</option>
+                <option value="1.0">1.0 (좁게)</option>
+                <option value="1.4">1.4</option>
+                <option value="2.0">2.0</option>
+                <option value="2.5">2.5 (넓게)</option>
+                <option value="3.0">3.0</option>
+            </select>
+        </div>
+
+        <div class="text-lg leading-loose text-gray-700 mb-16 outline-none focus:bg-gray-50 p-4 rounded whitespace-pre-wrap"
+            contenteditable="true" id="doc-content">
+            본 협약은 상호 간의 신뢰를 바탕으로 다음과 같이 업무 협약을 체결합니다.
+
+            제1조 (목적) 본 협약은 양 기관의 상호 협력을 통하여 공동의 발전을 도모함을 목적으로 한다.
+
+            제2조 (협력분야) 양 기관은 다음 각 호의 사항에 대하여 상호 협력한다.
+            1. 공동 프로젝트 수행 및 교류
+            2. 인적 자원 및 정보의 교류
+            3. 기타 양 기관의 발전과 우호 증진에 필요한 사항
+
+            제3조 (효력) 본 협약은 서명한 날로부터 효력이 발생한다.
+        </div>
+
+        <div class="text-center mb-16 text-lg font-serif">
+            <span id="current-date"></span>
+        </div>
+
+        <!-- Signature Area -->
+        <div class="flex flex-wrap justify-center items-end mt-12 gap-x-8 gap-y-12" id="signature-container"></div>
+    </div> <!-- End content-layer -->
+    </div>
+
+    <!-- Controls -->
+    <div class="fixed bottom-6 right-6 controls-panel p-4 rounded-2xl shadow-xl flex flex-col gap-3 z-50 opacity-90 hover:opacity-100"
+        data-html2canvas-ignore="true">
+        <button onclick="downloadImage()" class="bg-indigo-600 text-white p-3 rounded-xl flex gap-2 shadow-lg"><i
+                class="fas fa-image"></i> 저장 (PDF/Img)</button>
+        <div class="flex gap-2">
+            <button onclick="exportData()"
+                class="flex-1 bg-green-600 text-white p-3 rounded-xl flex justify-center items-center gap-2 font-bold"><i
+                    class="fas fa-file-export"></i> 백업</button>
+            <button onclick="document.getElementById('import-input').click()"
+                class="flex-1 bg-orange-500 text-white p-3 rounded-xl flex justify-center items-center gap-2 font-bold"><i
+                    class="fas fa-file-import"></i> 복원</button>
+            <input type="file" id="import-input" class="hidden" accept=".json" onchange="importData(this)">
+        </div>
+        <button onclick="openSettings()" class="bg-gray-100 text-gray-700 p-3 rounded-xl flex gap-2"><i
+                class="fas fa-cog"></i> 설정</button>
+        <button onclick="clearAll()" class="bg-red-50 text-red-600 p-3 rounded-xl flex gap-2"><i
+                class="fas fa-trash-alt"></i> 초기화</button>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="fixed inset-0 bg-black/60 hidden flex items-center justify-center z-50">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl w-96">
+            <h3 class="text-xl font-bold mb-6">서명자 설정</h3>
+            <div id="settings-inputs" class="space-y-4 mb-6"></div>
+            <div class="flex gap-2 justify-end">
+                <button onclick="addSignerInput()" class="text-blue-600 mr-auto">+ 추가</button>
+                <button onclick="document.getElementById('settings-modal').classList.add('hidden')"
+                    class="px-4 py-2 text-gray-500">취소</button>
+                <button onclick="saveSettings()" class="px-6 py-2 bg-blue-600 text-white rounded-lg">저장</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        let currentConfig = [];
+        let canvasMap = {};
+        let ctxMap = {};
+        let targetLogoId = null;
+
+        window.onload = () => {
+            const today = new Date();
+            const dateEl = document.getElementById('current-date');
+            if (dateEl) dateEl.innerText = `${today.getFullYear()}년 ${today.getMonth() + 1}월 ${today.getDate()}일`;
+
+            // LocalStorage Restore (Text Content)
+            const savedContent = localStorage.getItem('mou_content');
+            if (savedContent) document.getElementById('doc-content').innerText = savedContent;
+            const savedSub = localStorage.getItem('mou_subtitle');
+            if (savedSub) document.getElementById('sub-title').innerText = savedSub;
+
+            // Auto-save Text
+            document.getElementById('doc-content').addEventListener('input', e => localStorage.setItem('mou_content', e.target.innerText));
+            document.getElementById('sub-title').addEventListener('input', e => localStorage.setItem('mou_subtitle', e.target.innerText));
+        };
+
+        // Socket Events
+        socket.on('init_state', (state) => {
+            currentConfig = state.config;
+            renderSignatureSlots(currentConfig);
+
+            // 1. Clear All Canvases (For Reset Logic)
+            Object.values(ctxMap).forEach(ctx => {
+                const cvs = ctx.canvas;
+                ctx.clearRect(0, 0, cvs.width, cvs.height);
+                ctx.beginPath();
+            });
+
+            // 2. Restore Signatures if exist
+            for (let id in state.signatures) {
+                const strokes = state.signatures[id];
+                const ctx = ctxMap[id];
+                const cvs = canvasMap[id];
+                if (ctx && cvs && strokes && strokes.length > 0) {
+                    ctx.beginPath();
+                    strokes.forEach(s => {
+                        const x = s.point ? s.point.x * cvs.width : 0;
+                        const y = s.point ? s.point.y * cvs.height : 0;
+                        if (s.type === 'begin') ctx.moveTo(x, y);
+                        else if (s.type === 'move') { ctx.lineTo(x, y); ctx.stroke(); }
+                        else if (s.type === 'end') ctx.beginPath();
+                    });
+                }
+            }
+            // 3. Restore Logos
+            for (let id in state.logos) updateLogoUI(id, state.logos[id]);
+        });
+
+        // Export Data: Step 2 - Receive Data & Download
+        socket.on('export_data', (serverState) => {
+            const exportObj = {
+                date: new Date().toISOString(),
+                content: document.getElementById('doc-content').innerText,
+                subtitle: document.getElementById('sub-title').innerText,
+                serverState: serverState
+            };
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(exportObj, null, 2));
+            const a = document.createElement('a');
+            a.setAttribute("href", dataStr);
+            a.setAttribute("download", "MOU_Backup_" + new Date().toISOString().slice(0, 10) + ".json");
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+        });
+
+        socket.on('config_updated', (conf) => { currentConfig = conf; renderSignatureSlots(conf); });
+
+        socket.on('remote_draw_begin', (d) => { if (ctxMap[d.id]) { ctxMap[d.id].beginPath(); ctxMap[d.id].moveTo(d.point.x * canvasMap[d.id].width, d.point.y * canvasMap[d.id].height); } });
+        socket.on('remote_draw_move', (d) => { if (ctxMap[d.id]) { ctxMap[d.id].lineTo(d.point.x * canvasMap[d.id].width, d.point.y * canvasMap[d.id].height); ctxMap[d.id].stroke(); } });
+        socket.on('remote_draw_end', (d) => { if (ctxMap[d.id]) ctxMap[d.id].beginPath(); });
+        socket.on('remote_clear', (d) => { if (ctxMap[d.id]) { ctxMap[d.id].clearRect(0, 0, canvasMap[d.id].width, canvasMap[d.id].height); ctxMap[d.id].beginPath(); } });
+        socket.on('logo_updated', (d) => updateLogoUI(d.id, d.image));
+
+        function renderSignatureSlots(config) {
+            const container = document.getElementById('signature-container');
+            container.innerHTML = '';
+            canvasMap = {}; ctxMap = {};
+            config.forEach(c => {
+                const div = document.createElement('div');
+                div.className = "flex flex-col items-center min-w-[16rem] max-w-[20rem]";
+                div.innerHTML = `
+                    <div class="sig-box-container mb-4 group" onclick="window.open('/sign.html?id=${c.id}', 'Sign', 'width=500,height=600')">
+                        <canvas id="cvs-${c.id}" class="w-full h-full block touch-none"></canvas>
+                        <span class="absolute bottom-1 right-1 text-xs text-gray-300 pointer-events-none group-hover:text-blue-400">(클릭)</span>
+                    </div>
+                    <div class="flex items-center w-full gap-3">
+                         <div class="w-28 h-12 border border-dashed border-gray-300 rounded flex items-center justify-center cursor-pointer hover:bg-gray-50 relative" onclick="triggerLogoUpload('${c.id}')">
+                             <img id="logo-${c.id}" class="max-w-full max-h-full object-contain hidden p-1"/>
+                             <div id="ph-${c.id}" class="text-[10px] text-gray-400 text-center"><i class="fas fa-plus"></i><br>로고</div>
+                         </div>
+                         <div class="flex-1 min-w-0">
+                             <div class="font-bold text-lg text-gray-800">${c.label}</div>
+                             <div class="text-sm text-gray-500">${c.repName || ''}</div>
+                         </div>
+                    </div>`;
+                container.appendChild(div);
+                const cvs = div.querySelector('canvas');
+                const ratio = Math.max(window.devicePixelRatio || 1, 1);
+                cvs.width = cvs.offsetWidth * ratio;
+                cvs.height = cvs.offsetHeight * ratio;
+                const ctx = cvs.getContext('2d');
+                ctx.scale(ratio, ratio);
+                ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+
+                // Logic dimensions
+                cvs.width = cvs.offsetWidth * ratio;
+                cvs.height = cvs.offsetHeight * ratio;
+                ctx.setTransform(ratio, 0, 0, ratio, 0, 0); // Reset scale
+
+                canvasMap[c.id] = cvs;
+                ctxMap[c.id] = ctx;
+            });
+        }
+
+        function updateLogoUI(id, img) {
+            const el = document.getElementById(`logo-${id}`);
+            const ph = document.getElementById(`ph-${id}`);
+            if (el) { el.src = img; el.classList.remove('hidden'); if (ph) ph.classList.add('hidden'); }
+        }
+
+        function triggerLogoUpload(id) { targetLogoId = id; document.getElementById('logo-input').click(); }
+        function handleLogoSelect(inp) {
+            if (inp.files[0] && targetLogoId) {
+                const r = new FileReader();
+                r.onload = (e) => socket.emit('save_logo', { id: targetLogoId, image: e.target.result });
+                r.readAsDataURL(inp.files[0]);
+            }
+            inp.value = '';
+        }
+        async function downloadImage() {
+            const el = document.getElementById('document-area');
+            // A4 Height approx 1123px. If significantly larger, split.
+            const pageHeight = 1123;
+            const totalHeight = el.scrollHeight;
+
+            if (totalHeight > pageHeight * 1.05) {
+                if (!confirm('문서 길이가 길어 2장으로 나누어 저장합니다.\n계속하시겠습니까?')) return;
+
+                // Page 1 (Top)
+                await html2canvas(el, { scale: 2, height: pageHeight, backgroundColor: '#ffffff' }).then(canvas => {
+                    saveCanvas(canvas, 'MOU_Page_1.png');
+                });
+
+                // Page 2 (Bottom)
+                // Force Capture Height to be pageHeight (A4) to ensure same image size
+                // Even if content is shorter, it will fill with white background
+                await html2canvas(el, { scale: 2, y: pageHeight, height: pageHeight, backgroundColor: '#ffffff' }).then(canvas => {
+                    saveCanvas(canvas, 'MOU_Page_2.png');
+                });
+            } else {
+                html2canvas(el, { scale: 2 }).then(canvas => {
+                    saveCanvas(canvas, 'MOU_Signed.png');
+                });
+            }
+        }
+
+        function saveCanvas(canvas, name) {
+            const a = document.createElement('a');
+            a.download = name;
+            a.href = canvas.toDataURL();
+            a.click();
+        }
+        function exportData() {
+            socket.emit('request_export');
+        }
+        function importData(inp) {
+            const f = inp.files[0];
+            if (!f) return;
+            const r = new FileReader();
+            r.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    // 1. Text Restore
+                    if (data.content) {
+                        document.getElementById('doc-content').innerText = data.content;
+                        localStorage.setItem('mou_content', data.content);
+                    }
+                    if (data.subtitle) {
+                        document.getElementById('sub-title').innerText = data.subtitle;
+                        localStorage.setItem('mou_subtitle', data.subtitle);
+                    }
+                    // 2. Server State Restore
+                    if (data.serverState) {
+                        socket.emit('restore_full_state', data.serverState);
+                    }
+                    alert('복원되었습니다.');
+                } catch (err) {
+                    alert('파일 오류: ' + err);
+                }
+            };
+            r.readAsText(f);
+            inp.value = '';
+        }
+        function clearAll() {
+            if (confirm('문서 내용과 서명을 모두 초기 상태로 되돌리시겠습니까?')) {
+                localStorage.removeItem('mou_content');
+                localStorage.removeItem('mou_subtitle');
+                socket.emit('reset_all');
+                setTimeout(() => window.location.reload(), 100);
+            }
+        }
+
+        function openSettings() {
+            const c = document.getElementById('settings-inputs'); c.innerHTML = '';
+            currentConfig.forEach(conf => addSignerInput(conf.id, conf.label, conf.repName));
+            document.getElementById('settings-modal').classList.remove('hidden');
+        }
+        function addSignerInput(id, l = '', r = '') {
+            const d = document.createElement('div'); d.className = 'flex gap-2 items-center';
+            d.innerHTML = `<div class="flex-1"><input class="l w-full border p-1 mb-1 rounded" value="${l}"><input class="r w-full border p-1 rounded" value="${r}"></div>
+            <input type="hidden" class="id" value="${id || 's_' + Date.now()}"><button onclick="this.parentElement.remove()" class="text-red-500">X</button>`;
+            document.getElementById('settings-inputs').appendChild(d);
+        }
+        function saveSettings() {
+            const next = Array.from(document.querySelectorAll('#settings-inputs > div')).map(d => ({
+                id: d.querySelector('.id').value, label: d.querySelector('.l').value, repName: d.querySelector('.r').value
+            }));
+            socket.emit('update_config', next);
+            document.getElementById('settings-modal').classList.add('hidden');
+        }
+
+        // Editor Functions
+        function formatDoc(cmd, value = null) {
+            document.execCommand(cmd, false, value);
+            document.getElementById('doc-content').focus();
+        }
+        function setLineHeight(val) {
+            document.getElementById('doc-content').style.lineHeight = val;
+        }
+    </script>
+</body>
+
+</html>
